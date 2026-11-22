@@ -1,0 +1,25 @@
+* [33m4020c37[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Detach Django deployment from Jenkins process
+* [33m357e3d6[m Fix Jenkins deployment completion
+* [33m541ff98[m Fix local registry pipeline
+* [33m6ab895c[m Replace GHCR with local Docker Registry
+* [33m673fd73[m Fix PowerShell 7 execution
+* [33m1e34a84[m comity
+* [33m1455fd9[m f
+* [33m79701b3[m t
+* [33mc081cf5[m bepis
+* [33mcd5730f[m junk
+* [33m9fec0c0[m отчество
+* [33m69100c9[m фыы
+* [33m48ae319[m йцйцйцййццййцйц
+* [33m0c713ad[m й
+* [33mc2b739e[m ц
+* [33mb084e49[m 3432424
+* [33m22a554e[m фы
+* [33mc96e902[m thing
+* [33m3972edd[m feat: deploy real Django app on main branch
+* [33m87b7887[m[33m ([m[1;31morigin/feature/ci-pipeline[m[33m, [m[1;32mfeature/ci-pipeline[m[33m)[m ер
+* [33m6fd522d[m test: trigger scan
+* [33mf020072[m Test webhook
+* [33mada2d6c[m пожалуйста работай
+* [33mcf4c456[m эммм...
+* [33mbe8a2c4[m d
