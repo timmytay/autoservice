@@ -61,7 +61,6 @@ Desktop.ini
 backend/config/__pycache__/
 backend/autoservice/__pycache__/
 backend/autoservice/migrations/__pycache__/
-backend/autoservice/migrations/*.py
 !backend/autoservice/migrations/__init__.py
 
 # Jenkins
