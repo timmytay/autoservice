@@ -57,7 +57,7 @@ class Mechanic(models.Model):
     updated_at = models.DateTimeField('Дата обновления', auto_now=True)
 
     class Meta:
-        verbose_name = 'Мастер'
+        verbose_name = 'Мастр'
         verbose_name_plural = 'Мастера'
         ordering = ['last_name', 'first_name']
 
