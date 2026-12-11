@@ -50,6 +50,7 @@ class Mechanic(models.Model):
     last_name = models.CharField('Фамилия', max_length=100)
     father_name = models.CharField('Отчество', max_length=100, blank=True)
     phone = models.CharField('Телефон', max_length=20)
+    email = models.EmailField('Email', blank=True)
     specialization = models.CharField('Специализация', max_length=200)
     hire_date = models.DateField('Дата приема')
     is_active = models.BooleanField('Активен', default=True)
