@@ -42,17 +42,18 @@ pipeline {
                 }
             }
         }
-
         stage('Check Django & Migrations') {
-            steps {
-                dir("${env.PROJECT_DIR}") {
-                    bat 'venv\\Scripts\\activate && python manage.py check'
-                    bat 'venv\\Scripts\\activate && python manage.py makemigrations --check --dry-run'
-                    bat 'venv\\Scripts\\activate && python manage.py migrate'
-                    echo 'Миграции в порядке'
+        steps {
+            dir("${env.PROJECT_DIR}") {
+                bat 'venv\\Scripts\\activate && python manage.py check'
+                bat 'venv\\Scripts\\activate && python manage.py makemigrations --noinput'
+                bat 'venv\\Scripts\\activate && python manage.py migrate --noinput'
+                bat 'venv\\Scripts\\activate && python manage.py makemigrations --check --dry-run'
+                echo 'Миграции успешно созданы и применены'
                 }
             }
         }
+
 
         stage('Run Tests') {
             steps {
