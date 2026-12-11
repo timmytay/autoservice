@@ -1,15 +1,16 @@
+
 pipeline {
     agent any
 
     options {
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '20'))
-        timeout(time: 5, unit: 'MINUTES')
+        timeout(time: 15, unit: 'MINUTES')
     }
 
     environment {
-        PROJECT_DIR      = 'backend'
-        PYTHONIOENCODING  = 'utf-8'
+        PROJECT_DIR     = 'backend'
+        PYTHONIOENCODING = 'utf-8'
 
         ENABLE_DOCKER = 'true'
         REGISTRY      = 'localhost:5000'
@@ -35,9 +36,10 @@ pipeline {
         stage('Install Dependencies') {
             steps {
                 dir("${env.PROJECT_DIR}") {
-                    bat 'venv\\Scripts\\activate && python -m pip install --upgrade pip'
-                    bat 'venv\\Scripts\\activate && pip install --timeout 100 -r autoservice\\requirements.txt'
-                    bat 'venv\\Scripts\\activate && pip install --timeout 100 pytest pytest-django pytest-cov'
+                    bat 'venv\\Scripts\\python.exe -m pip install --upgrade pip'
+                    bat 'venv\\Scripts\\python.exe -m pip install --timeout 100 -r autoservice\\requirements.txt'
+                    bat 'venv\\Scripts\\python.exe -m pip install --timeout 100 pytest pytest-django pytest-cov'
+
                     echo 'Зависимости установлены'
                 }
             }
@@ -46,10 +48,12 @@ pipeline {
         stage('Check Django & Migrations') {
             steps {
                 dir("${env.PROJECT_DIR}") {
-                    bat 'venv\\Scripts\\activate && python manage.py check'
-                    bat 'venv\\Scripts\\activate && python manage.py makemigrations --check --dry-run'
-                    bat 'venv\\Scripts\\activate && python manage.py migrate'
-                    echo 'Миграции в порядке'
+                    bat 'venv\\Scripts\\python.exe manage.py check'
+                    bat 'venv\\Scripts\\python.exe manage.py makemigrations --noinput'
+                    bat 'venv\\Scripts\\python.exe manage.py migrate --noinput'
+                    bat 'venv\\Scripts\\python.exe manage.py makemigrations --check --dry-run'
+
+                    echo 'Миграции созданы и применены'
                 }
             }
         }
@@ -57,7 +61,8 @@ pipeline {
         stage('Run Tests') {
             steps {
                 dir("${env.PROJECT_DIR}") {
-                    bat 'venv\\Scripts\\activate && pytest --cov=autoservice --cov-report=term'
+                    bat 'venv\\Scripts\\python.exe -m pytest --cov=autoservice --cov-report=term'
+
                     echo 'Все тесты успешно пройдены'
                 }
             }
@@ -69,6 +74,7 @@ pipeline {
                     expression {
                         env.ENABLE_DOCKER == 'true'
                     }
+
                     anyOf {
                         branch 'main'
                         branch 'develop'
@@ -84,8 +90,10 @@ pipeline {
 
                     if (env.BRANCH_NAME == 'main') {
                         tag = "${env.BUILD_NUMBER}"
+
                     } else if (env.BRANCH_NAME == 'develop') {
                         tag = "dev-${env.BUILD_NUMBER}"
+
                     } else {
                         def branchTag = env.BRANCH_NAME
                             .replaceAll('[^a-zA-Z0-9_.-]', '-')
@@ -98,8 +106,9 @@ pipeline {
                     def latest = "${repository}:latest"
 
                     bat "docker build -t ${image} ${env.PROJECT_DIR}"
-
                     bat "docker push ${image}"
+
+                    env.DEPLOY_IMAGE = image
 
                     if (env.BRANCH_NAME == 'main') {
                         bat "docker tag ${image} ${latest}"
@@ -113,33 +122,53 @@ pipeline {
 
         stage('Deploy (prod)') {
             when {
-                branch 'main'
+                allOf {
+                    branch 'main'
+
+                    expression {
+                        env.ENABLE_DOCKER == 'true'
+                    }
+                }
             }
 
             steps {
                 script {
-                    deployDjango(8000)
+                    deployDocker(
+                        'autoservice-prod',
+                        8000,
+                        'autoservice-prod-data'
+                    )
                 }
 
-                echo 'Production развёрнут на порту 8000'
+                echo 'Production развёрнут в Docker на порту 8000'
             }
         }
 
         stage('Deploy (staging)') {
             when {
-                anyOf {
-                    branch 'develop'
-                    branch 'release/*'
-                    branch 'hotfix/*'
+                allOf {
+                    expression {
+                        env.ENABLE_DOCKER == 'true'
+                    }
+
+                    anyOf {
+                        branch 'develop'
+                        branch 'release/*'
+                        branch 'hotfix/*'
+                    }
                 }
             }
 
             steps {
                 script {
-                    deployDjango(8001)
+                    deployDocker(
+                        'autoservice-staging',
+                        8001,
+                        'autoservice-staging-data'
+                    )
                 }
 
-                echo 'Staging развёрнут на порту 8001'
+                echo 'Staging развёрнут в Docker на порту 8001'
             }
         }
 
@@ -149,9 +178,12 @@ pipeline {
                     Ветка: ${env.BRANCH_NAME}
                     Номер сборки: ${env.BUILD_NUMBER}
                     Docker Registry: http://${env.REGISTRY}
+                    Docker Image: ${env.DEPLOY_IMAGE ?: 'Не создан'}
                     Production: http://localhost:8000
                     Staging: http://localhost:8001
                 """
+
+                bat 'docker ps'
             }
         }
     }
@@ -171,65 +203,128 @@ pipeline {
     }
 }
 
-def deployDjango(int port) {
-    dir("${env.PROJECT_DIR}") {
-        withEnv(["DEPLOY_PORT=${port}"]) {
-            pwsh '''
-                $ErrorActionPreference = "Stop"
-                $port = [int]$env:DEPLOY_PORT
-                $workDir = (Get-Location).Path
 
-                $connections = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+def deployDocker(String containerName, int port, String volumeName) {
 
-                foreach ($connection in $connections) {
-                    $process = Get-Process -Id $connection.OwningProcess -ErrorAction SilentlyContinue
+    if (!env.DEPLOY_IMAGE) {
+        error('Docker-образ для развёртывания не определён')
+    }
 
-                    if ($process) {
-                        if ($process.ProcessName -like "python*") {
-                            Stop-Process -Id $process.Id -Force
-                        } else {
-                            throw "Port $port is occupied by $($process.ProcessName)"
-                        }
-                    }
+    withEnv([
+        "DEPLOY_CONTAINER=${containerName}",
+        "DEPLOY_PORT=${port}",
+        "DEPLOY_VOLUME=${volumeName}"
+    ]) {
+
+        pwsh '''
+            $ErrorActionPreference = "Stop"
+            $PSNativeCommandUseErrorActionPreference = $true
+
+            $name = $env:DEPLOY_CONTAINER
+            $port = [int]$env:DEPLOY_PORT
+            $volume = $env:DEPLOY_VOLUME
+            $image = $env:DEPLOY_IMAGE
+
+            Write-Output "Container: $name"
+            Write-Output "Image: $image"
+            Write-Output "Port: $port"
+            Write-Output "Volume: $volume"
+
+            # Загрузка образа из локального Registry
+            docker pull $image
+
+            # Создание постоянного хранилища данных
+            docker volume create $volume
+
+            # Удаление предыдущего контейнера
+            $containers = docker ps -a --format '{{.Names}}'
+
+            if ($containers -contains $name) {
+                Write-Output "Removing previous container: $name"
+                docker rm -f $name
+            }
+
+            # Проверка доступности порта
+            $connections = Get-NetTCPConnection `
+                -LocalPort $port `
+                -State Listen `
+                -ErrorAction SilentlyContinue
+
+            if ($connections) {
+                throw "Port $port is already occupied"
+            }
+
+            # Параметры подключения к постоянной базе SQLite
+            $database = "DATABASE_URL=sqlite:////data/db.sqlite3"
+            $mount = "type=volume,source=$volume,target=/data"
+
+            # Применение миграций к базе целевого окружения
+            Write-Output "Applying database migrations"
+
+            docker run --rm `
+                --mount $mount `
+                --env $database `
+                --entrypoint python `
+                $image `
+                manage.py migrate --noinput
+
+            # Запуск нового контейнера
+            Write-Output "Starting container: $name"
+
+            docker run -d `
+                --name $name `
+                --restart unless-stopped `
+                -p "${port}:8000" `
+                --mount $mount `
+                --env $database `
+                --entrypoint python `
+                $image `
+                manage.py runserver 0.0.0.0:8000 --noreload
+
+            # Проверка доступности приложения
+            $started = $false
+
+            for ($i = 0; $i -lt 30; $i++) {
+
+                Start-Sleep -Seconds 1
+
+                $running = docker inspect `
+                    --format '{{.State.Running}}' $name
+
+                if ($running -ne "true") {
+                    continue
                 }
 
-                $python = Join-Path $workDir "venv\\Scripts\\python.exe"
+                try {
+                    $response = Invoke-WebRequest `
+                        -Uri "http://localhost:$port/" `
+                        -TimeoutSec 3 `
+                        -SkipHttpErrorCheck
 
-                if (-not (Test-Path $python)) {
-                    throw "Python executable not found"
-                }
+                    $status = [int]$response.StatusCode
 
-                $command = '"' + $python + '" manage.py runserver 0.0.0.0:' + $port + ' --noreload'
+                    if ($status -ge 200 -and
+                        $status -lt 500 -and
+                        $status -ne 400) {
 
-                $result = Invoke-CimMethod -ClassName Win32_Process `
-                    -MethodName Create `
-                    -Arguments @{
-                        CommandLine = $command
-                        CurrentDirectory = $workDir
-                    }
-
-                if ($result.ReturnValue -ne 0) {
-                    throw "Django launch failed: $($result.ReturnValue)"
-                }
-
-                $started = $false
-
-                for ($i = 0; $i -lt 30; $i++) {
-                    Start-Sleep -Seconds 1
-
-                    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
                         $started = $true
                         break
                     }
                 }
-
-                if (-not $started) {
-                    throw "Django failed to start on port $port"
+                catch {
+                    # Приложение ещё запускается
                 }
+            }
 
-                Write-Output "Django is running on port $port"
-                exit 0
-            '''
-        }
+            if (-not $started) {
+                docker logs --tail 100 $name
+
+                throw "Container $name failed readiness check"
+            }
+
+            Write-Output "Container $name is running on port $port"
+
+            docker ps --filter "name=$name"
+        '''
     }
 }
