@@ -47,7 +47,7 @@ class Car(models.Model):
 class Mechanic(models.Model):
     """Мастер автосервиса"""
     first_name = models.CharField('Имя', max_length=100)
-    last_name = models.CharField('Фамилия', max_length=100)
+    last_name = models.CharField('Фамлия', max_length=100)
     father_name = models.CharField('Отчество', max_length=100, blank=True)
     phone = models.CharField('Телефон', max_length=20)
     email = models.EmailField('Email', blank=True)
